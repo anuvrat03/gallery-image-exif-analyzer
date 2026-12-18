@@ -1,271 +1,310 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EXIF Metadata Extractor - Full Version (Offline Capable)</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXIF Metadata Extractor</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       background: #f0f2f5;
       margin: 0;
       padding: 16px;
       color: #1e2a3e;
     }
     .container {
-      max-width: 1100px;
+      max-width: 960px;
       margin: 0 auto;
-      background: white;
-      border-radius: 28px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+      background: #fff;
+      border-radius: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.06);
       overflow: hidden;
     }
     .header {
-      background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-      color: white;
-      padding: 24px 20px;
+      background: linear-gradient(135deg, #1e3c72, #2a5298);
+      color: #fff;
+      padding: 22px 20px;
+    }
+    .header h1 { margin: 0 0 6px; font-size: 1.35rem; }
+    .header p { margin: 0; opacity: 0.9; font-size: 0.92rem; }
+    .content { padding: 20px; }
+    .dropzone {
+      display: block;
+      border: 2px dashed #5b7bb2;
+      border-radius: 16px;
+      padding: 28px 16px;
       text-align: center;
-    }
-    .header h1 { margin: 0; font-size: 1.8rem; }
-    .header p { margin: 6px 0 0; opacity: 0.9; font-size: 0.9rem; }
-    .upload-card {
-      padding: 24px;
-      border-bottom: 1px solid #e9edf2;
-    }
-    .file-label {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: #f9fbfd;
-      border: 2px dashed #bac8dc;
-      border-radius: 24px;
-      padding: 32px 16px;
+      background: #f7faff;
       cursor: pointer;
-      transition: 0.2s;
-      text-align: center;
+      margin-bottom: 14px;
     }
-    .file-label:hover { background: #eef3fc; border-color: #3a7ca5; }
-    .file-icon { font-size: 44px; margin-bottom: 10px; }
-    .file-label span { background: #e6edf6; padding: 6px 16px; border-radius: 40px; font-size: 0.85rem; }
-    input[type="file"] { display: none; }
+    .dropzone input { display: none; }
     .status {
-      margin-top: 16px;
-      font-size: 0.85rem;
-      background: #eef2f9;
-      border-radius: 30px;
-      padding: 8px 16px;
-      display: inline-block;
-      width: auto;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #eef2f7;
+      font-size: 0.95rem;
+      margin-bottom: 18px;
+      word-break: break-word;
     }
-    .result-section { padding: 20px; }
     .toolbar {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
+      justify-content: space-between;
       gap: 12px;
-      margin-bottom: 20px;
-      border-bottom: 2px solid #e2e8f0;
-      padding-bottom: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
     }
-    .toolbar h2 { margin: 0; font-size: 1.4rem; display: flex; gap: 8px; align-items: center; }
-    .counter { background: #e2e8f0; border-radius: 40px; padding: 2px 12px; font-size: 0.8rem; }
-    .copy-btn {
-      background: white;
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      background: #e6ecf5;
+      color: #1e3c72;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+    }
+    button {
       border: 1px solid #cbd5e1;
-      border-radius: 40px;
-      padding: 6px 18px;
+      background: #fff;
+      color: #1e2a3e;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-weight: 600;
       cursor: pointer;
-      font-weight: 500;
     }
-    .copy-btn:hover { background: #eef2ff; }
-    .exif-table {
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+    }
+    table {
       width: 100%;
       border-collapse: collapse;
-      font-family: 'SF Mono', 'Courier New', monospace;
-      font-size: 0.8rem;
+      font-size: 0.92rem;
     }
-    .exif-table th { text-align: left; background: #f1f5f9; padding: 12px 14px; width: 30%; }
-    .exif-table td { padding: 10px 14px; border-bottom: 1px solid #edf2f7; word-break: break-word; }
-    .empty-state { text-align: center; padding: 48px 20px; color: #6c7a91; background: #fafcff; border-radius: 20px; }
-    .error-msg { background: #fff0f0; border-left: 4px solid #dc2626; padding: 14px; border-radius: 12px; color: #b91c1c; margin: 16px 0; }
-    footer { text-align: center; font-size: 0.7rem; padding: 16px; border-top: 1px solid #eef2f8; color: #7f8c9b; }
-    @media (max-width: 600px) {
-      .exif-table th, .exif-table td { padding: 8px 10px; font-size: 0.7rem; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #eef2f7;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    th { background: #f8fafc; color: #334155; }
+    .error-box {
+      padding: 14px;
+      border-radius: 12px;
+      background: #fff1f2;
+      color: #9f1239;
+      border: 1px solid #fecdd3;
     }
   </style>
-  <!-- Use jsdelivr full build as primary, but we'll also check if it loads -->
-  <script src="https://cdn.jsdelivr.net/npm/exifr@4.3.0/dist/full.umd.js"></script>
-  <!-- Fallback to unpkg in case jsdelivr fails -->
-  <script>
-    window.exifrFallback = false;
-    setTimeout(function() {
-      if (typeof exifr === 'undefined') {
-        var fallbackScript = document.createElement('script');
-        fallbackScript.src = 'https://unpkg.com/exifr@4.3.0/dist/full.umd.js';
-        fallbackScript.onload = function() { console.log('Fallback exifr loaded'); window.exifrFallbackLoaded = true; };
-        document.head.appendChild(fallbackScript);
-      }
-    }, 1000);
-  </script>
 </head>
 <body>
-<div class="container">
-  <div class="header">
-    <h1>📸 EXIF Deep Scanner (Full)</h1>
-    <p>Extracts EXIF, IPTC, XMP, GPS, MakerNotes — works 100% offline</p>
-  </div>
-  <div class="upload-card">
-    <label class="file-label" for="imageInput">
-      <div class="file-icon">🖼️⬆️</div>
-      <span>Tap to select an image (JPEG/PNG/HEIC/TIFF)</span>
-      <input type="file" id="imageInput" accept="image/*" />
-    </label>
-    <div id="statusMsg" class="status">⚡ Ready — choose a photo</div>
-  </div>
-  <div class="result-section">
-    <div class="toolbar">
-      <h2>📋 Metadata Inventory <span id="tagCount" class="counter">0 tags</span></h2>
-      <button id="copyBtn" class="copy-btn" disabled>📋 Copy as JSON</button>
+  <div class="container">
+    <div class="header">
+      <h1>EXIF Metadata Extractor</h1>
+      <p>Extracts EXIF, IPTC, XMP, and GPS metadata locally in your browser.</p>
     </div>
-    <div id="exifDisplay">
-      <div class="empty-state">📂 No image analyzed. Pick a photo to see its hidden metadata.</div>
+
+    <div class="content">
+      <label class="dropzone" for="fileInput">
+        <strong>Tap to select an image</strong><br />
+        <small>JPEG, PNG, TIFF, WebP, or supported HEIC/HEIF</small>
+        <input id="fileInput" type="file" accept="image/*" />
+      </label>
+
+      <div id="status" class="status">Ready. Select an image to inspect metadata.</div>
+
+      <div class="toolbar">
+        <div class="title-group">
+          <h2 style="margin:0;font-size:1.1rem;">Metadata Inventory</h2>
+          <span id="tagCount" class="badge">0 tags</span>
+        </div>
+        <button id="copyBtn" type="button" disabled>Copy as JSON</button>
+      </div>
+
+      <div id="displayArea"></div>
     </div>
   </div>
-  <footer>🔒 All processing is local — your images never leave your device.</footer>
-</div>
 
-<script>
-  const fileInput = document.getElementById('imageInput');
-  const statusDiv = document.getElementById('statusMsg');
-  const displayArea = document.getElementById('exifDisplay');
-  const tagCountSpan = document.getElementById('tagCount');
-  const copyBtn = document.getElementById('copyBtn');
-  let currentMetadata = null;
+  <script>
+    const EXIFR_CDNS = [
+      "https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.min.js",
+      "https://unpkg.com/exifr@7.1.3/dist/full.umd.min.js"
+    ];
 
-  // Helper: escape HTML
-  function escape(str) {
-    return String(str).replace(/[&<>]/g, function(m) {
-      if (m === '&') return '&amp;';
-      if (m === '<') return '&lt;';
-      if (m === '>') return '&gt;';
-      return m;
-    });
-  }
+    const fileInput = document.getElementById("fileInput");
+    const statusEl = document.getElementById("status");
+    const tagCountEl = document.getElementById("tagCount");
+    const copyBtn = document.getElementById("copyBtn");
+    const displayArea = document.getElementById("displayArea");
 
-  // Format complex values
-  function formatValue(v) {
-    if (v === undefined || v === null) return '—';
-    if (typeof v === 'object') {
-      try {
-        let str = JSON.stringify(v);
-        if (str.length > 200) str = str.slice(0, 200) + '…';
-        return str;
-      } catch(e) { return String(v); }
-    }
-    return String(v);
-  }
+    let currentMetadata = null;
+    let exifrLoadPromise = null;
 
-  function renderMetadata(meta) {
-    if (!meta || Object.keys(meta).length === 0) {
-      displayArea.innerHTML = `<div class="empty-state">📭 No metadata found. This image may have been stripped or is a pure screenshot.</div>`;
-      tagCountSpan.innerText = '0 tags';
-      copyBtn.disabled = true;
-      currentMetadata = null;
-      return;
+    function setStatus(text, bg) {
+      statusEl.textContent = text;
+      statusEl.style.background = bg;
     }
 
-    const entries = [];
-    for (let [key, val] of Object.entries(meta)) {
-      if (key === 'Thumbnail' || key === 'thumbnail') {
-        entries.push({ name: key, value: '📸 [Binary thumbnail data]' });
-        continue;
-      }
-      entries.push({ name: key, value: formatValue(val) });
-    }
-    entries.sort((a,b) => a.name.localeCompare(b.name));
-    tagCountSpan.innerText = `${entries.length} tag${entries.length !== 1 ? 's' : ''}`;
-    currentMetadata = meta;
-    copyBtn.disabled = false;
-
-    let html = `<div style="overflow-x:auto"><table class="exif-table"><thead><tr><th>🏷️ Tag Name</th><th>📄 Value</th></tr></thead><tbody>`;
-    for (let e of entries) {
-      html += `<tr><td style="font-weight:600">${escape(e.name)}</td><td style="white-space:pre-wrap">${escape(e.value)}</td></tr>`;
-    }
-    html += `</tbody></table></div>`;
-    displayArea.innerHTML = html;
-  }
-
-  async function extractMetadata(file) {
-    // Wait for exifr to be available (fallback may take a moment)
-    let waitCount = 0;
-    while (typeof exifr === 'undefined' && waitCount < 30) {
-      await new Promise(r => setTimeout(r, 200));
-      waitCount++;
-    }
-    if (typeof exifr === 'undefined') {
-      statusDiv.innerHTML = `❌ Library failed to load. Please check your internet connection and reload.`;
-      statusDiv.style.background = "#ffe0db";
-      displayArea.innerHTML = `<div class="error-msg">⚠️ EXIF library not loaded. Try refreshing the page or use another network.</div>`;
-      return;
-    }
-
-    statusDiv.innerHTML = `🔄 Extracting all metadata from "${file.name}" ...`;
-    statusDiv.style.background = "#e6f0ff";
-    try {
-      const metadata = await exifr.parse(file, {
-        exif: true, iptc: true, xmp: true, gps: true, makerNotes: true, tiff: true, interop: true,
-        mergeOutput: true
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error(`Failed to load ${src}`));
+        document.head.appendChild(script);
       });
-      if (!metadata || Object.keys(metadata).length === 0) {
-        statusDiv.innerHTML = `ℹ️ No metadata found in "${file.name}".`;
-        statusDiv.style.background = "#fff1e6";
-        renderMetadata(null);
+    }
+
+    async function ensureExifr() {
+      if (window.exifr && typeof window.exifr.parse === "function") {
+        return window.exifr;
+      }
+      if (!exifrLoadPromise) {
+        exifrLoadPromise = (async () => {
+          let lastError = null;
+          for (const url of EXIFR_CDNS) {
+            try {
+              await loadScript(url);
+              if (window.exifr && typeof window.exifr.parse === "function") {
+                return window.exifr;
+              }
+            } catch (err) {
+              lastError = err;
+            }
+          }
+          throw lastError || new Error("exifr library unavailable");
+        })();
+      }
+      return exifrLoadPromise;
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatValue(val) {
+      if (val === null || val === undefined) return "";
+      if (val instanceof Date) return val.toISOString();
+      if (ArrayBuffer.isView(val)) return `[TypedArray length=${val.length}]`;
+      if (typeof val === "object") {
+        try {
+          return JSON.stringify(val);
+        } catch {
+          return String(val);
+        }
+      }
+      return String(val);
+    }
+
+    function renderMetadata(metadata) {
+      currentMetadata = metadata;
+      if (!metadata || typeof metadata !== "object") {
+        tagCountEl.textContent = "0 tags";
+        copyBtn.disabled = true;
+        displayArea.innerHTML = "";
         return;
       }
-      const count = Object.keys(metadata).length;
-      statusDiv.innerHTML = `✅ Success! Found ${count} metadata tags.`;
-      statusDiv.style.background = "#e4f5e8";
-      renderMetadata(metadata);
-    } catch (err) {
-      console.error(err);
-      statusDiv.innerHTML = `❌ Error: ${err.message || 'Unknown parsing error'}`;
-      statusDiv.style.background = "#ffe6e5";
-      displayArea.innerHTML = `<div class="error-msg">⚠️ ${escape(err.message || 'Failed to parse EXIF. The image format may be unsupported.')}</div>`;
-      copyBtn.disabled = true;
-      currentMetadata = null;
-    }
-  }
 
-  fileInput.addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file (JPEG, PNG, etc.)');
-      return;
-    }
-    extractMetadata(file);
-  });
+      const entries = Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b));
+      tagCountEl.textContent = `${entries.length} tags`;
+      copyBtn.disabled = entries.length === 0;
 
-  copyBtn.addEventListener('click', async () => {
-    if (!currentMetadata) {
-      statusDiv.innerHTML = `⚠️ No metadata to copy.`;
-      return;
+      if (entries.length === 0) {
+        displayArea.innerHTML = '<div class="error-box">No EXIF/IPTC/XMP/GPS tags found in this image.</div>';
+        return;
+      }
+
+      const rows = entries
+        .map(([key, val]) => `<tr><td>${escapeHtml(key)}</td><td>${escapeHtml(formatValue(val))}</td></tr>`)
+        .join("");
+
+      displayArea.innerHTML = `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Tag Name</th><th>Value</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
     }
-    try {
-      const cleaned = JSON.parse(JSON.stringify(currentMetadata, (k,v) => {
-        if (v && typeof v === 'object' && v.byteLength !== undefined) return '[Binary data]';
-        return v;
-      }));
-      await navigator.clipboard.writeText(JSON.stringify(cleaned, null, 2));
-      statusDiv.innerHTML = `📋 Copied ${Object.keys(currentMetadata).length} tags to clipboard!`;
-      setTimeout(() => { if (statusDiv.innerHTML.includes('Copied')) statusDiv.innerHTML = `✅ Ready for next image.`; }, 2000);
-    } catch(err) {
-      alert('Copy failed: ' + err);
+
+    async function parseWithFallback(exifrLib, file) {
+      const options = { exif: true, iptc: true, xmp: true, gps: true, mergeOutput: true };
+      try {
+        return await exifrLib.parse(file, options);
+      } catch (firstErr) {
+        // Fallback for mobile gallery File handles that fail direct stream parsing
+        const buffer = await file.arrayBuffer();
+        try {
+          return await exifrLib.parse(buffer, options);
+        } catch {
+          throw firstErr;
+        }
+      }
     }
-  });
-</script>
+
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      if (file.type && !file.type.startsWith("image/")) {
+        alert("Please select a valid image file.");
+        return;
+      }
+
+      setStatus(`Loading parser & reading ${file.name}...`, "#e6f0ff");
+      renderMetadata(null);
+
+      try {
+        const exifrLib = await ensureExifr();
+        const metadata = await parseWithFallback(exifrLib, file);
+
+        if (!metadata || Object.keys(metadata).length === 0) {
+          setStatus(`No metadata found in ${file.name} (type: ${file.type || "unknown"}).`, "#fff1e6");
+          renderMetadata({});
+          return;
+        }
+
+        const count = Object.keys(metadata).length;
+        setStatus(`Success! Found ${count} metadata tags in ${file.name}.`, "#e4f5e8");
+        renderMetadata(metadata);
+      } catch (err) {
+        const detail = `${err && err.name ? err.name : "Error"}: ${err && err.message ? err.message : String(err)}`;
+        setStatus(`${detail} (file: ${file.name}, type: ${file.type || "unknown"})`, "#ffe0db");
+        displayArea.innerHTML = `<div class="error-box">${escapeHtml(detail)}</div>`;
+        renderMetadata(null);
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      if (!currentMetadata) return;
+      try {
+        const serialized = JSON.stringify(
+          currentMetadata,
+          (_, v) => (v instanceof Date ? v.toISOString() : v),
+          2
+        );
+        await navigator.clipboard.writeText(serialized);
+        setStatus(`Copied ${Object.keys(currentMetadata).length} tags as JSON.`, "#e4f5e8");
+      } catch (err) {
+        alert("Copy failed: " + err);
+      }
+    });
+  </script>
 </body>
 </html>
+
