@@ -285,6 +285,19 @@
       return out;
     }
 
+    function dmsToDecimal(dms, ref) {
+      let arr = dms;
+      if (typeof arr === "string") {
+        try { arr = JSON.parse(arr); } catch { return null; }
+      }
+      if (!Array.isArray(arr) || arr.length < 3) return null;
+      const [d, m, s] = arr.map(Number);
+      if (![d, m, s].every(Number.isFinite)) return null;
+      let dec = Math.abs(d) + Math.abs(m) / 60 + Math.abs(s) / 3600;
+      if (ref === "S" || ref === "W") dec = -dec;
+      return dec;
+    }
+
     function updateGpsBanner(metadata) {
       if (!metadata) {
         gpsBanner.style.display = "none";
@@ -305,31 +318,57 @@
       const out = flat || {};
       const existingLat = out["gps.latitude"];
       const existingLng = out["gps.longitude"];
-      const hasValidLat = typeof existingLat === "number" && Number.isFinite(existingLat);
-      const hasValidLng = typeof existingLng === "number" && Number.isFinite(existingLng);
-
-      if (hasValidLat && hasValidLng) {
+      if (
+        typeof existingLat === "number" && Number.isFinite(existingLat) &&
+        typeof existingLng === "number" && Number.isFinite(existingLng)
+      ) {
+        out["latitude"] = existingLat;
+        out["longitude"] = existingLng;
         return out;
       }
 
-      try {
-        const gpsData = typeof exifrLib.gps === "function"
-          ? await exifrLib.gps(source)
-          : await exifrLib.parse(source, { gps: true });
-
-        if (gpsData && typeof gpsData === "object") {
-          if (typeof gpsData.latitude === "number" && Number.isFinite(gpsData.latitude)) {
-            out["gps.latitude"] = gpsData.latitude;
-            out["latitude"] = gpsData.latitude;
-          }
-          if (typeof gpsData.longitude === "number" && Number.isFinite(gpsData.longitude)) {
-            out["gps.longitude"] = gpsData.longitude;
-            out["longitude"] = gpsData.longitude;
-          }
-        }
-      } catch {
-        // Ignore dedicated GPS fallback error and keep extracted tags
+      const sourcesToTry = [source];
+      if (source && typeof source.arrayBuffer === "function") {
+        try {
+          sourcesToTry.push(await source.arrayBuffer());
+        } catch {}
       }
+
+      for (const candidate of sourcesToTry) {
+        try {
+          if (typeof exifrLib.gps === "function") {
+            const g = await exifrLib.gps(candidate);
+            if (g && Number.isFinite(g.latitude) && Number.isFinite(g.longitude)) {
+              out["gps.latitude"] = g.latitude;
+              out["gps.longitude"] = g.longitude;
+              out["latitude"] = g.latitude;
+              out["longitude"] = g.longitude;
+              return out;
+            }
+          }
+        } catch {}
+
+        try {
+          const g2 = await exifrLib.parse(candidate, { gps: true });
+          if (g2 && Number.isFinite(g2.latitude) && Number.isFinite(g2.longitude)) {
+            out["gps.latitude"] = g2.latitude;
+            out["gps.longitude"] = g2.longitude;
+            out["latitude"] = g2.latitude;
+            out["longitude"] = g2.longitude;
+            return out;
+          }
+        } catch {}
+      }
+
+      const lat = dmsToDecimal(out["gps.GPSLatitude"], out["gps.GPSLatitudeRef"]);
+      const lng = dmsToDecimal(out["gps.GPSLongitude"], out["gps.GPSLongitudeRef"]);
+      if (lat !== null && lng !== null) {
+        out["gps.latitude"] = lat;
+        out["gps.longitude"] = lng;
+        out["latitude"] = lat;
+        out["longitude"] = lng;
+      }
+
       return out;
     }
 
@@ -477,3 +516,4 @@
   </script>
 </body>
 </html>
+
