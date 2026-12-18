@@ -14,7 +14,7 @@
       color: #1e2a3e;
     }
     .container {
-      max-width: 960px;
+      max-width: 980px;
       margin: 0 auto;
       background: #fff;
       border-radius: 20px;
@@ -45,8 +45,27 @@
       border-radius: 12px;
       background: #eef2f7;
       font-size: 0.95rem;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
       word-break: break-word;
+    }
+    .gps-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
+    }
+    .gps-banner a {
+      color: #047857;
+      font-weight: 700;
+      text-decoration: underline;
     }
     .toolbar {
       display: flex;
@@ -60,6 +79,19 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .search-input {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.92rem;
+      min-width: 190px;
     }
     .badge {
       background: #e6ecf5;
@@ -122,12 +154,20 @@
 
       <div id="status" class="status">Ready. Select an image to inspect metadata.</div>
 
+      <div id="gpsBanner" class="gps-banner">
+        <span id="gpsText"></span>
+        <a id="gpsLink" href="#" target="_blank" rel="noopener noreferrer">Open in Maps</a>
+      </div>
+
       <div class="toolbar">
         <div class="title-group">
           <h2 style="margin:0;font-size:1.1rem;">Metadata Inventory</h2>
           <span id="tagCount" class="badge">0 tags</span>
         </div>
-        <button id="copyBtn" type="button" disabled>Copy as JSON</button>
+        <div class="controls">
+          <input id="searchInput" class="search-input" type="search" placeholder="Filter tags (e.g. gps, lens)" />
+          <button id="copyBtn" type="button" disabled>Copy as JSON</button>
+        </div>
       </div>
 
       <div id="displayArea"></div>
@@ -142,7 +182,11 @@
 
     const fileInput = document.getElementById("fileInput");
     const statusEl = document.getElementById("status");
+    const gpsBanner = document.getElementById("gpsBanner");
+    const gpsText = document.getElementById("gpsText");
+    const gpsLink = document.getElementById("gpsLink");
     const tagCountEl = document.getElementById("tagCount");
+    const searchInput = document.getElementById("searchInput");
     const copyBtn = document.getElementById("copyBtn");
     const displayArea = document.getElementById("displayArea");
 
@@ -198,6 +242,7 @@
 
     function formatValue(val) {
       if (val === null || val === undefined) return "";
+      if (typeof val === "number" && Number.isNaN(val)) return "Not recorded / NaN";
       if (val instanceof Date) return val.toISOString();
       if (ArrayBuffer.isView(val)) return `[${val.constructor.name} length=${val.length}]`;
       if (typeof val === "object") {
@@ -240,6 +285,54 @@
       return out;
     }
 
+    function updateGpsBanner(metadata) {
+      if (!metadata) {
+        gpsBanner.style.display = "none";
+        return;
+      }
+      const lat = metadata["gps.latitude"] ?? metadata["latitude"];
+      const lng = metadata["gps.longitude"] ?? metadata["longitude"];
+      if (typeof lat === "number" && Number.isFinite(lat) && typeof lng === "number" && Number.isFinite(lng)) {
+        gpsText.textContent = `GPS coordinates: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        gpsLink.href = `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`;
+        gpsBanner.style.display = "flex";
+      } else {
+        gpsBanner.style.display = "none";
+      }
+    }
+
+    async function attachGpsFallback(exifrLib, source, flat) {
+      const out = flat || {};
+      const existingLat = out["gps.latitude"];
+      const existingLng = out["gps.longitude"];
+      const hasValidLat = typeof existingLat === "number" && Number.isFinite(existingLat);
+      const hasValidLng = typeof existingLng === "number" && Number.isFinite(existingLng);
+
+      if (hasValidLat && hasValidLng) {
+        return out;
+      }
+
+      try {
+        const gpsData = typeof exifrLib.gps === "function"
+          ? await exifrLib.gps(source)
+          : await exifrLib.parse(source, { gps: true });
+
+        if (gpsData && typeof gpsData === "object") {
+          if (typeof gpsData.latitude === "number" && Number.isFinite(gpsData.latitude)) {
+            out["gps.latitude"] = gpsData.latitude;
+            out["latitude"] = gpsData.latitude;
+          }
+          if (typeof gpsData.longitude === "number" && Number.isFinite(gpsData.longitude)) {
+            out["gps.longitude"] = gpsData.longitude;
+            out["longitude"] = gpsData.longitude;
+          }
+        }
+      } catch {
+        // Ignore dedicated GPS fallback error and keep extracted tags
+      }
+      return out;
+    }
+
     async function parseWithFallback(exifrLib, file) {
       const deepOptions = {
         tiff: true,
@@ -260,13 +353,14 @@
       };
 
       const tryParse = async (source) => {
+        let raw = null;
         try {
-          const raw = await exifrLib.parse(source, deepOptions);
-          return raw ? flattenMetadata(raw) : null;
+          raw = await exifrLib.parse(source, deepOptions);
         } catch {
-          const rawAll = await exifrLib.parse(source, true);
-          return rawAll ? flattenMetadata(rawAll) : null;
+          raw = await exifrLib.parse(source, true);
         }
+        const flat = raw ? flattenMetadata(raw) : null;
+        return attachGpsFallback(exifrLib, source, flat);
       };
 
       try {
@@ -287,6 +381,8 @@
 
     function renderMetadata(metadata) {
       currentMetadata = metadata;
+      updateGpsBanner(metadata);
+
       if (!metadata || typeof metadata !== "object") {
         tagCountEl.textContent = "0 tags";
         copyBtn.disabled = true;
@@ -294,12 +390,22 @@
         return;
       }
 
-      const entries = Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b));
-      tagCountEl.textContent = `${entries.length} tags`;
-      copyBtn.disabled = entries.length === 0;
+      const query = searchInput.value.trim().toLowerCase();
+      const allEntries = Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b));
+      const entries = query
+        ? allEntries.filter(([k, v]) => k.toLowerCase().includes(query) || formatValue(v).toLowerCase().includes(query))
+        : allEntries;
+
+      tagCountEl.textContent = query ? `${entries.length} / ${allEntries.length} tags` : `${allEntries.length} tags`;
+      copyBtn.disabled = allEntries.length === 0;
+
+      if (allEntries.length === 0) {
+        displayArea.innerHTML = '<div class="error-box">No EXIF/IPTC/XMP/GPS tags found in this image.</div>';
+        return;
+      }
 
       if (entries.length === 0) {
-        displayArea.innerHTML = '<div class="error-box">No EXIF/IPTC/XMP/GPS tags found in this image.</div>';
+        displayArea.innerHTML = '<div class="error-box">No matching tags for your filter.</div>';
         return;
       }
 
@@ -316,6 +422,10 @@
         </div>
       `;
     }
+
+    searchInput.addEventListener("input", () => {
+      if (currentMetadata) renderMetadata(currentMetadata);
+    });
 
     fileInput.addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
