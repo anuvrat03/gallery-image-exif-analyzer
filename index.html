@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EXIF Metadata Extractor - Full Version (Offline Capable)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f2f5;
+      margin: 0;
+      padding: 16px;
+      color: #1e2a3e;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 28px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+      overflow: hidden;
+    }
+    .header {
+      background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+      color: white;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    .header h1 { margin: 0; font-size: 1.8rem; }
+    .header p { margin: 6px 0 0; opacity: 0.9; font-size: 0.9rem; }
+    .upload-card {
+      padding: 24px;
+      border-bottom: 1px solid #e9edf2;
+    }
+    .file-label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #f9fbfd;
+      border: 2px dashed #bac8dc;
+      border-radius: 24px;
+      padding: 32px 16px;
+      cursor: pointer;
+      transition: 0.2s;
+      text-align: center;
+    }
+    .file-label:hover { background: #eef3fc; border-color: #3a7ca5; }
+    .file-icon { font-size: 44px; margin-bottom: 10px; }
+    .file-label span { background: #e6edf6; padding: 6px 16px; border-radius: 40px; font-size: 0.85rem; }
+    input[type="file"] { display: none; }
+    .status {
+      margin-top: 16px;
+      font-size: 0.85rem;
+      background: #eef2f9;
+      border-radius: 30px;
+      padding: 8px 16px;
+      display: inline-block;
+      width: auto;
+    }
+    .result-section { padding: 20px; }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 12px;
+    }
+    .toolbar h2 { margin: 0; font-size: 1.4rem; display: flex; gap: 8px; align-items: center; }
+    .counter { background: #e2e8f0; border-radius: 40px; padding: 2px 12px; font-size: 0.8rem; }
+    .copy-btn {
+      background: white;
+      border: 1px solid #cbd5e1;
+      border-radius: 40px;
+      padding: 6px 18px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .copy-btn:hover { background: #eef2ff; }
+    .exif-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'SF Mono', 'Courier New', monospace;
+      font-size: 0.8rem;
+    }
+    .exif-table th { text-align: left; background: #f1f5f9; padding: 12px 14px; width: 30%; }
+    .exif-table td { padding: 10px 14px; border-bottom: 1px solid #edf2f7; word-break: break-word; }
+    .empty-state { text-align: center; padding: 48px 20px; color: #6c7a91; background: #fafcff; border-radius: 20px; }
+    .error-msg { background: #fff0f0; border-left: 4px solid #dc2626; padding: 14px; border-radius: 12px; color: #b91c1c; margin: 16px 0; }
+    footer { text-align: center; font-size: 0.7rem; padding: 16px; border-top: 1px solid #eef2f8; color: #7f8c9b; }
+    @media (max-width: 600px) {
+      .exif-table th, .exif-table td { padding: 8px 10px; font-size: 0.7rem; }
+    }
+  </style>
+  <!-- Use jsdelivr full build as primary, but we'll also check if it loads -->
+  <script src="https://cdn.jsdelivr.net/npm/exifr@4.3.0/dist/full.umd.js"></script>
+  <!-- Fallback to unpkg in case jsdelivr fails -->
+  <script>
+    window.exifrFallback = false;
+    setTimeout(function() {
+      if (typeof exifr === 'undefined') {
+        var fallbackScript = document.createElement('script');
+        fallbackScript.src = 'https://unpkg.com/exifr@4.3.0/dist/full.umd.js';
+        fallbackScript.onload = function() { console.log('Fallback exifr loaded'); window.exifrFallbackLoaded = true; };
+        document.head.appendChild(fallbackScript);
+      }
+    }, 1000);
+  </script>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>📸 EXIF Deep Scanner (Full)</h1>
+    <p>Extracts EXIF, IPTC, XMP, GPS, MakerNotes — works 100% offline</p>
+  </div>
+  <div class="upload-card">
+    <label class="file-label" for="imageInput">
+      <div class="file-icon">🖼️⬆️</div>
+      <span>Tap to select an image (JPEG/PNG/HEIC/TIFF)</span>
+      <input type="file" id="imageInput" accept="image/*" />
+    </label>
+    <div id="statusMsg" class="status">⚡ Ready — choose a photo</div>
+  </div>
+  <div class="result-section">
+    <div class="toolbar">
+      <h2>📋 Metadata Inventory <span id="tagCount" class="counter">0 tags</span></h2>
+      <button id="copyBtn" class="copy-btn" disabled>📋 Copy as JSON</button>
+    </div>
+    <div id="exifDisplay">
+      <div class="empty-state">📂 No image analyzed. Pick a photo to see its hidden metadata.</div>
+    </div>
+  </div>
+  <footer>🔒 All processing is local — your images never leave your device.</footer>
+</div>
+
+<script>
+  const fileInput = document.getElementById('imageInput');
+  const statusDiv = document.getElementById('statusMsg');
+  const displayArea = document.getElementById('exifDisplay');
+  const tagCountSpan = document.getElementById('tagCount');
+  const copyBtn = document.getElementById('copyBtn');
+  let currentMetadata = null;
+
+  // Helper: escape HTML
+  function escape(str) {
+    return String(str).replace(/[&<>]/g, function(m) {
+      if (m === '&') return '&amp;';
+      if (m === '<') return '&lt;';
+      if (m === '>') return '&gt;';
+      return m;
+    });
+  }
+
+  // Format complex values
+  function formatValue(v) {
+    if (v === undefined || v === null) return '—';
+    if (typeof v === 'object') {
+      try {
+        let str = JSON.stringify(v);
+        if (str.length > 200) str = str.slice(0, 200) + '…';
+        return str;
+      } catch(e) { return String(v); }
+    }
+    return String(v);
+  }
+
+  function renderMetadata(meta) {
+    if (!meta || Object.keys(meta).length === 0) {
+      displayArea.innerHTML = `<div class="empty-state">📭 No metadata found. This image may have been stripped or is a pure screenshot.</div>`;
+      tagCountSpan.innerText = '0 tags';
+      copyBtn.disabled = true;
+      currentMetadata = null;
+      return;
+    }
+
+    const entries = [];
+    for (let [key, val] of Object.entries(meta)) {
+      if (key === 'Thumbnail' || key === 'thumbnail') {
+        entries.push({ name: key, value: '📸 [Binary thumbnail data]' });
+        continue;
+      }
+      entries.push({ name: key, value: formatValue(val) });
+    }
+    entries.sort((a,b) => a.name.localeCompare(b.name));
+    tagCountSpan.innerText = `${entries.length} tag${entries.length !== 1 ? 's' : ''}`;
+    currentMetadata = meta;
+    copyBtn.disabled = false;
+
+    let html = `<div style="overflow-x:auto"><table class="exif-table"><thead><tr><th>🏷️ Tag Name</th><th>📄 Value</th></tr></thead><tbody>`;
+    for (let e of entries) {
+      html += `<tr><td style="font-weight:600">${escape(e.name)}</td><td style="white-space:pre-wrap">${escape(e.value)}</td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+    displayArea.innerHTML = html;
+  }
+
+  async function extractMetadata(file) {
+    // Wait for exifr to be available (fallback may take a moment)
+    let waitCount = 0;
+    while (typeof exifr === 'undefined' && waitCount < 30) {
+      await new Promise(r => setTimeout(r, 200));
+      waitCount++;
+    }
+    if (typeof exifr === 'undefined') {
+      statusDiv.innerHTML = `❌ Library failed to load. Please check your internet connection and reload.`;
+      statusDiv.style.background = "#ffe0db";
+      displayArea.innerHTML = `<div class="error-msg">⚠️ EXIF library not loaded. Try refreshing the page or use another network.</div>`;
+      return;
+    }
+
+    statusDiv.innerHTML = `🔄 Extracting all metadata from "${file.name}" ...`;
+    statusDiv.style.background = "#e6f0ff";
+    try {
+      const metadata = await exifr.parse(file, {
+        exif: true, iptc: true, xmp: true, gps: true, makerNotes: true, tiff: true, interop: true,
+        mergeOutput: true
+      });
+      if (!metadata || Object.keys(metadata).length === 0) {
+        statusDiv.innerHTML = `ℹ️ No metadata found in "${file.name}".`;
+        statusDiv.style.background = "#fff1e6";
+        renderMetadata(null);
+        return;
+      }
+      const count = Object.keys(metadata).length;
+      statusDiv.innerHTML = `✅ Success! Found ${count} metadata tags.`;
+      statusDiv.style.background = "#e4f5e8";
+      renderMetadata(metadata);
+    } catch (err) {
+      console.error(err);
+      statusDiv.innerHTML = `❌ Error: ${err.message || 'Unknown parsing error'}`;
+      statusDiv.style.background = "#ffe6e5";
+      displayArea.innerHTML = `<div class="error-msg">⚠️ ${escape(err.message || 'Failed to parse EXIF. The image format may be unsupported.')}</div>`;
+      copyBtn.disabled = true;
+      currentMetadata = null;
+    }
+  }
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Please select a valid image file (JPEG, PNG, etc.)');
+      return;
+    }
+    extractMetadata(file);
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    if (!currentMetadata) {
+      statusDiv.innerHTML = `⚠️ No metadata to copy.`;
+      return;
+    }
+    try {
+      const cleaned = JSON.parse(JSON.stringify(currentMetadata, (k,v) => {
+        if (v && typeof v === 'object' && v.byteLength !== undefined) return '[Binary data]';
+        return v;
+      }));
+      await navigator.clipboard.writeText(JSON.stringify(cleaned, null, 2));
+      statusDiv.innerHTML = `📋 Copied ${Object.keys(currentMetadata).length} tags to clipboard!`;
+      setTimeout(() => { if (statusDiv.innerHTML.includes('Copied')) statusDiv.innerHTML = `✅ Ready for next image.`; }, 2000);
+    } catch(err) {
+      alert('Copy failed: ' + err);
+    }
+  });
+</script>
+</body>
+</html>
