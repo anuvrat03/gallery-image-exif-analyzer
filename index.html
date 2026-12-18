@@ -199,15 +199,90 @@
     function formatValue(val) {
       if (val === null || val === undefined) return "";
       if (val instanceof Date) return val.toISOString();
-      if (ArrayBuffer.isView(val)) return `[TypedArray length=${val.length}]`;
+      if (ArrayBuffer.isView(val)) return `[${val.constructor.name} length=${val.length}]`;
       if (typeof val === "object") {
         try {
-          return JSON.stringify(val);
+          const text = JSON.stringify(val);
+          return text.length > 400 ? `${text.slice(0, 400)}...` : text;
         } catch {
           return String(val);
         }
       }
-      return String(val);
+      const str = String(val);
+      return str.length > 400 ? `${str.slice(0, 400)}...` : str;
+    }
+
+    function flattenMetadata(obj, prefix = "", out = {}) {
+      if (!obj || typeof obj !== "object") return out;
+
+      for (const [key, value] of Object.entries(obj)) {
+        const path = prefix ? `${prefix}.${key}` : key;
+
+        if (value === null || value === undefined) {
+          out[path] = value;
+        } else if (value instanceof Date) {
+          out[path] = value.toISOString();
+        } else if (ArrayBuffer.isView(value)) {
+          out[path] = `[${value.constructor.name} length=${value.length}]`;
+        } else if (Array.isArray(value)) {
+          out[path] = value.length <= 12 ? JSON.stringify(value) : `[Array length=${value.length}]`;
+        } else if (typeof value === "object") {
+          const keys = Object.keys(value);
+          if (keys.length === 0) {
+            out[path] = "{}";
+          } else {
+            flattenMetadata(value, path, out);
+          }
+        } else {
+          out[path] = value;
+        }
+      }
+      return out;
+    }
+
+    async function parseWithFallback(exifrLib, file) {
+      const deepOptions = {
+        tiff: true,
+        ifd0: true,
+        ifd1: true,
+        exif: true,
+        gps: true,
+        interop: true,
+        iptc: true,
+        xmp: true,
+        icc: true,
+        jfif: true,
+        ihdr: true,
+        makerNote: true,
+        userComment: true,
+        mergeOutput: false,
+        sanitize: false
+      };
+
+      const tryParse = async (source) => {
+        try {
+          const raw = await exifrLib.parse(source, deepOptions);
+          return raw ? flattenMetadata(raw) : null;
+        } catch {
+          const rawAll = await exifrLib.parse(source, true);
+          return rawAll ? flattenMetadata(rawAll) : null;
+        }
+      };
+
+      try {
+        const direct = await tryParse(file);
+        if (direct && Object.keys(direct).length > 0) return direct;
+      } catch (firstErr) {
+        const buffer = await file.arrayBuffer();
+        try {
+          return await tryParse(buffer);
+        } catch {
+          throw firstErr;
+        }
+      }
+
+      const buffer = await file.arrayBuffer();
+      return await tryParse(buffer);
     }
 
     function renderMetadata(metadata) {
@@ -240,21 +315,6 @@
           </table>
         </div>
       `;
-    }
-
-    async function parseWithFallback(exifrLib, file) {
-      const options = { exif: true, iptc: true, xmp: true, gps: true, mergeOutput: true };
-      try {
-        return await exifrLib.parse(file, options);
-      } catch (firstErr) {
-        // Fallback for mobile gallery File handles that fail direct stream parsing
-        const buffer = await file.arrayBuffer();
-        try {
-          return await exifrLib.parse(buffer, options);
-        } catch {
-          throw firstErr;
-        }
-      }
     }
 
     fileInput.addEventListener("change", async (e) => {
@@ -307,4 +367,3 @@
   </script>
 </body>
 </html>
-
